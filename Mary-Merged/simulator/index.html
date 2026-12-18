@@ -1,0 +1,840 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Debian Terminal Simulator</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;background:#111;color:#eee;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+body{overflow:hidden}button,textarea,input{font:inherit}
+#app{height:100dvh;display:flex;flex-direction:column;background:#111}
+#bar{min-height:42px;display:flex;align-items:center;gap:8px;padding:6px 10px;background:#252525;border-bottom:1px solid #444;flex:none}
+.dots{display:flex;gap:6px;margin-right:5px}.dot{width:10px;height:10px;border-radius:50%;background:#777}
+#title{font-size:13px;color:#ddd;flex:1}
+.topbtn{background:#383838;border:1px solid #555;color:#fff;border-radius:7px;padding:7px 10px;cursor:pointer}
+#terminalView{display:flex;flex-direction:column;flex:1;min-height:0}
+#screen{flex:1;min-height:0;overflow:auto;padding:12px 14px;line-height:1.45;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.line{margin:0 0 2px}.prompt{color:#79d279}.path{color:#65b7ff}.cmd{color:#fff}.out{color:#ddd}.err{color:#ff7777}.info{color:#aaa}.ok{color:#78e08f}
+#inputrow{display:flex;align-items:center;padding:7px 12px calc(12px + env(safe-area-inset-bottom));gap:0;border-top:1px solid #333;flex:none}
+#prompt{white-space:pre;color:#79d279;font-size:14px}
+#input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:#fff;font:inherit;font-size:16px;caret-color:#fff;padding:5px 0;touch-action:manipulation}
+#guiView{display:none;flex:1;min-height:0;flex-direction:column;background:#20232a}
+#desktop{background:linear-gradient(135deg,rgba(22,30,66,.25),rgba(22,12,45,.1)),radial-gradient(ellipse at 20% 15%,#426b91 0%,transparent 42%),linear-gradient(135deg,#15213b,#4d3768 55%,#172b46);position:relative;isolation:isolate;overflow:hidden}#wallpaperLayer{position:absolute;inset:0;z-index:-1;pointer-events:none;background-position:center;background-size:cover;background-repeat:no-repeat}#wallpaperLayer video{width:100%;height:100%;object-fit:cover}#desktopHome{position:relative;z-index:1}
+#desktopHome{display:flex;align-content:flex-start;gap:14px;flex-wrap:wrap;padding:16px}
+.appIcon{width:92px;min-height:82px;border:1px solid #ffffff38;border-radius:12px;background:#10182799;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;padding:10px 5px;cursor:pointer;text-align:center}
+.appIcon .glyph{font-size:27px}.appIcon span:last-child{font-size:12px}
+.appWindow{display:none;position:absolute;inset:12px;background:#151922f5;border:1px solid #8d9ab7;border-radius:12px;box-shadow:0 12px 36px #0009;overflow:auto;z-index:3;flex-direction:column}
+.appWindow.open{display:flex}.appWindow .windowTitle{display:flex;align-items:center;gap:8px;position:sticky;top:0;z-index:1}.windowTitle .winName{flex:1}
+.closeBtn{border:1px solid #ff9c9c;background:#8d3038;color:#fff;border-radius:6px;padding:4px 10px;cursor:pointer}
+#htmlWorkspace{display:grid;grid-template-columns:1fr;gap:8px;padding:8px;min-height:0}
+#weatherForm{padding:14px;display:flex;flex-direction:column;gap:10px;color:#eef3ff}#weatherForm input{width:100%;padding:11px;border-radius:7px;border:1px solid #59657a;background:#0d1118;color:#fff;font-size:16px}#weatherResult{padding:14px;margin:0 14px 14px;border-radius:10px;background:#253349;color:#fff;white-space:pre-wrap;line-height:1.6;min-height:90px}
+#weatherForm button{align-self:flex-start}
+/* 虚拟文件管理器 */
+#fileManagerBody{display:flex;flex-direction:column;gap:10px;padding:10px;min-height:0;flex:1;color:#e8edf7;overflow:auto}
+.fm-toolbar{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.fm-toolbar button,.fm-entry{background:#293344;color:#eef4ff;border:1px solid #4b5c75;border-radius:7px;padding:8px 10px}
+.fm-path{flex:1;min-width:120px;padding:8px 10px;border:1px solid #46536a;border-radius:7px;background:#0d1118;color:#a9d6ff;overflow-wrap:anywhere}
+#fmList{display:flex;flex-direction:column;gap:6px}
+.fm-entry{display:flex;align-items:center;gap:10px;width:100%;text-align:left;cursor:pointer}
+.fm-entry:active{background:#3b4d68}
+.fm-entry .fm-name{flex:1;overflow-wrap:anywhere}
+.fm-entry .fm-meta{font-size:11px;color:#aebbd0}
+#fmPreview{border:1px solid #46536a;border-radius:8px;background:#0d1118;padding:10px;min-height:100px;white-space:pre-wrap;overflow-wrap:anywhere;color:#dce8f8;font:12px/1.5 ui-monospace,monospace}
+.fm-empty{padding:18px;text-align:center;color:#9da9bc}
+@media(min-width:800px){#htmlWorkspace{grid-template-columns:1fr 1fr}#editor{height:330px}#preview{height:390px}}
+#guiHeader{padding:9px 12px;display:flex;gap:8px;align-items:center;border-bottom:1px solid #444;background:#292d35;flex:none}
+#guiHeader strong{flex:1;font-size:14px}
+#eventLog{font-size:12px;color:#9da8b8;padding:7px 12px;border-bottom:1px solid #3b3f47;max-height:72px;overflow:auto;white-space:pre-wrap;flex:none}
+#desktop{flex:1;min-height:0;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+.window{border:1px solid #505661;border-radius:9px;background:#16181d;overflow:hidden;display:flex;flex-direction:column;min-height:0}
+.windowTitle{padding:8px 10px;background:#303640;color:#f0f0f0;font-size:13px;border-bottom:1px solid #505661}
+#editor{width:100%;min-height:130px;resize:vertical;background:#101216;color:#d8e6ff;border:0;padding:10px;outline:none;font:13px/1.45 ui-monospace,monospace}
+#preview{display:block;width:100%;height:240px;border:0;background:white}
+#previewActions{display:flex;gap:8px;padding:8px;background:#252a32;align-items:center;flex-wrap:wrap}
+.smallbtn{background:#444b57;border:1px solid #626a78;border-radius:6px;padding:7px 10px;color:white}
+#previewStatus{font-size:12px;color:#b8c2d1}
+/* FORCE NET 应用制造器 */
+#forceNetPanel{padding:14px;display:flex;flex-direction:column;gap:10px;color:#eef3ff}
+#forceNetPanel p{margin:0;color:#bdc8d9;font-size:13px;line-height:1.5}
+.forceNetActions{display:flex;gap:8px;flex-wrap:wrap}
+.forceNetCode{width:100%;min-height:190px;resize:vertical;background:#0d1118;color:#bfe4ff;border:1px solid #59657a;border-radius:8px;padding:10px;font:12px/1.5 ui-monospace,monospace}
+.forceNetAppBody{padding:14px;display:flex;flex-direction:column;gap:12px;color:#eef3ff;white-space:pre-wrap;overflow:auto}
+.forceNetAppBody button{align-self:flex-start;background:#394b68;border:1px solid #7186a8;border-radius:7px;padding:8px 12px;color:white}
+.forceNetAppBody input{background:#0d1118;color:white;border:1px solid #59657a;border-radius:6px;padding:8px}
+.forceNetStatus{font-size:12px;color:#9ed9a8;white-space:pre-wrap}
+.hidden{display:none!important}
+/* AI 聊天窗口 */
+#aiChat{display:flex;flex-direction:column;gap:10px;padding:12px;min-height:0;flex:1;color:#3a3228;background:linear-gradient(180deg,#faf8f4,#f5f0e8)}
+#aiMessages{display:flex;flex-direction:column;gap:9px;overflow:auto;flex:1;min-height:130px;padding:4px}
+.aiBubble{max-width:88%;padding:10px 13px;border-radius:15px;line-height:1.5;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.aiBubble.bot{align-self:flex-start;background:#fffef9;border:1px solid #e0d5c7}
+.aiBubble.user{align-self:flex-end;background:#d9edf9;border:1px solid #b9d9ec}
+#aiComposer{display:flex;gap:8px;align-items:flex-end}
+#aiInput{flex:1;min-width:0;resize:vertical;min-height:42px;max-height:100px;padding:10px;border:1px solid #cfc4b7;border-radius:13px;font:14px sans-serif;background:#fff;color:#302a24}
+#aiSend{border:0;border-radius:50%;width:42px;height:42px;background:#7eb8da;color:#fff;font-size:20px;cursor:pointer}
+#aiSettings{padding:10px 12px;background:#f0e9df;border-top:1px solid #e0d5c7;color:#3a3228;font-size:12px}
+#aiSettings summary{cursor:pointer}
+#aiSettings input{width:100%;padding:8px;margin:4px 0 8px;border:1px solid #d1c4b5;border-radius:7px;background:#fff;color:#302a24}
+#aiSave{padding:7px 10px;border:0;border-radius:7px;background:#7eb8da;color:#fff}
+.aiHint{font-size:11px;color:#8a7b6e;line-height:1.4}
+
+/* Java / POSIX Shell 应用制作工作区 */
+.codeForgePanel{padding:12px;display:flex;flex-direction:column;gap:10px;color:#edf3ff;min-height:0;overflow:auto}
+.codeForgePanel p{margin:0;color:#bdc8d9;font-size:12px;line-height:1.5}
+.codeForgeToolbar{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.codeForgeToolbar input,.codeForgeToolbar select{min-width:0;max-width:100%;padding:8px;border:1px solid #59657a;border-radius:7px;background:#0d1118;color:#fff}
+.codeForgeEditor{width:100%;min-height:250px;resize:vertical;background:#090d13;color:#d8e6ff;border:1px solid #59657a;border-radius:8px;padding:11px;font:13px/1.5 ui-monospace,monospace;tab-size:4;white-space:pre;}
+.codeForgeRef{padding:10px;border:1px solid #46536a;border-radius:8px;background:#101722;color:#d5e2f5;font:12px/1.6 ui-monospace,monospace;white-space:pre-wrap;max-height:190px;overflow:auto}
+.codeForgeStatus{font-size:12px;color:#9ed9a8;white-space:pre-wrap;line-height:1.5}
+.codeForgePanel .smallbtn{cursor:pointer}
+
+@media(min-width:800px){#desktop{display:grid;grid-template-columns:minmax(280px,1fr) minmax(300px,1fr);align-content:start}#editor{height:330px}#preview{height:390px}.window{height:auto}}
+
+/* 科学计算器与趣味工具 */
+#toolboxBody{padding:12px;display:flex;flex-direction:column;gap:12px;overflow:auto;color:#edf3ff;min-height:0}
+.toolboxTabs{display:flex;gap:7px;flex-wrap:wrap}.toolboxTabs button,.calcKey,.funCard button{background:#29374d;color:#f3f6ff;border:1px solid #526783;border-radius:8px;padding:9px;cursor:pointer}
+.toolboxTabs button.active{background:#46648c;border-color:#9bc7ff}
+.toolboxPanel{display:none;flex-direction:column;gap:10px}.toolboxPanel.active{display:flex}
+#calcDisplay{width:100%;padding:14px;border:1px solid #526783;border-radius:9px;background:#0b1019;color:#9ee6b0;font:22px ui-monospace,monospace;text-align:right}
+.calcGrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}.calcKey{font-size:14px;min-height:43px}.calcKey.op{background:#354963}.calcKey.equal{background:#27664b;border-color:#4da87c}.calcKey.danger{background:#713c45;border-color:#a45d69}
+.calcHint,.funResult{font-size:13px;color:#aebbd0;white-space:pre-wrap;line-height:1.6}.funGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:9px}.funCard{border:1px solid #46536a;background:#171f2c;border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:9px}.funCard strong{font-size:14px}.funCard button{width:100%}.baseRow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.baseRow input{flex:1;min-width:130px;padding:10px;background:#0d1118;color:#fff;border:1px solid #526783;border-radius:7px}
+
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="bar">
+    <div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+    <div id="title">Debian GNU/Linux — Terminal Simulator</div>
+    <button class="topbtn" id="guiButton" type="button">▦ 图形环境</button>
+  </div>
+  <section id="terminalView">
+    <div id="screen" aria-live="polite"></div>
+    <div id="inputrow"><span id="prompt"></span><input id="input" aria-label="终端命令输入" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send"></div>
+  </section>
+  <section id="guiView">
+    <div id="guiHeader"><strong>▦ X11 图形环境（模拟）</strong><button class="topbtn" id="terminalButton">返回终端</button></div>
+    <div id="eventLog">X11 event bridge ready. 等待终端事件……</div>
+    <div id="desktop">
+      <div id="wallpaperLayer" aria-hidden="true"></div>
+      <input id="wallpaperPicker" type="file" accept="image/*,video/mp4,video/webm,video/ogg" hidden>
+      <div id="desktopHome">
+        <button class="appIcon" id="openHtml"><span class="glyph">🌐</span><span>HTML Preview</span></button>
+        <button class="appIcon" id="openWeather"><span class="glyph">🌦️</span><span>天气查询</span></button>
+        <button class="appIcon" id="openAI"><span class="glyph">🐺</span><span>AI 聊天</span></button>
+        <button class="appIcon" id="openForceNet"><span class="glyph">🧰</span><span>制造应用</span></button>
+        <button class="appIcon" id="openJavaForge"><span class="glyph">☕</span><span>Java 应用制造</span></button>
+        <button class="appIcon" id="openShellForge"><span class="glyph">⌨️</span><span>POSIX SHELL 应用制作</span></button>
+        <button class="appIcon" id="openFileManager"><span class="glyph">📁</span><span>文件管理器</span></button>
+        <button class="appIcon" id="openToolbox"><span class="glyph">🧪</span><span>科学计算器</span></button>
+        <button class="appIcon" id="openWallpaper"><span class="glyph">🖼️</span><span>壁纸设置</span></button>
+      </div>
+      <section class="appWindow" id="fileManagerApp">
+        <div class="windowTitle"><span class="winName">📁 文件管理器 · Virtual File System</span><button class="closeBtn" data-close="fileManagerApp">关闭 ✕</button></div>
+        <div id="fileManagerBody">
+          <div class="fm-toolbar">
+            <button type="button" class="smallbtn" id="fmUp">⬆ 上一级</button>
+            <button type="button" class="smallbtn" id="fmRefresh">↻ 刷新</button>
+            <div class="fm-path" id="fmPath">/</div>
+          </div>
+          <div id="fmList"></div>
+          <div>
+            <div style="font-size:12px;color:#aebbd0;margin:2px 0 6px">文件内容预览</div>
+            <pre id="fmPreview">选择一个文件即可查看内容。</pre>
+          </div>
+          <div id="fmStatus" style="font-size:12px;color:#9ed9a8">正在读取 state.fs 虚拟文件系统。</div>
+        </div>
+      </section>
+      <section class="appWindow" id="toolboxApp">
+        <div class="windowTitle"><span class="winName">🧪 科学计算器 · 趣味工具箱</span><button class="closeBtn" data-close="toolboxApp">关闭 ✕</button></div>
+        <div id="toolboxBody">
+          <div class="toolboxTabs">
+            <button type="button" class="active" data-tool-tab="calc">科学计算器</button>
+            <button type="button" data-tool-tab="fun">趣味工具</button>
+            <button type="button" data-tool-tab="base">进制转换</button>
+          </div>
+          <section class="toolboxPanel active" id="toolCalc">
+            <input id="calcDisplay" value="0" aria-label="计算表达式" inputmode="decimal">
+            <div class="baseRow"><label><input type="checkbox" id="calcDegrees" checked> 角度 DEG</label><span class="calcHint">支持 + − × ÷、幂、括号、阶乘、sin/cos/tan、log/ln、sqrt、π、e</span></div>
+            <div class="calcGrid" id="calcKeys">
+              <button class="calcKey danger" data-calc="AC">AC</button><button class="calcKey danger" data-calc="DEL">⌫</button><button class="calcKey" data-calc="(">(</button><button class="calcKey" data-calc=")">)</button><button class="calcKey op" data-calc="/">÷</button>
+              <button class="calcKey" data-calc="sin(">sin</button><button class="calcKey" data-calc="cos(">cos</button><button class="calcKey" data-calc="tan(">tan</button><button class="calcKey" data-calc="sqrt(">√</button><button class="calcKey op" data-calc="*">×</button>
+              <button class="calcKey" data-calc="7">7</button><button class="calcKey" data-calc="8">8</button><button class="calcKey" data-calc="9">9</button><button class="calcKey" data-calc="^">xʸ</button><button class="calcKey op" data-calc="-">−</button>
+              <button class="calcKey" data-calc="4">4</button><button class="calcKey" data-calc="5">5</button><button class="calcKey" data-calc="6">6</button><button class="calcKey" data-calc="!">n!</button><button class="calcKey op" data-calc="+">+</button>
+              <button class="calcKey" data-calc="1">1</button><button class="calcKey" data-calc="2">2</button><button class="calcKey" data-calc="3">3</button><button class="calcKey" data-calc="π">π</button><button class="calcKey equal" data-calc="=">=</button>
+              <button class="calcKey" data-calc="0">0</button><button class="calcKey" data-calc=".">.</button><button class="calcKey" data-calc="log(">log</button><button class="calcKey" data-calc="ln(">ln</button><button class="calcKey" data-calc="e">e</button>
+            </div>
+            <div class="calcHint" id="calcStatus">输入表达式后按 = 计算。也可以直接在显示框里输入。</div>
+          </section>
+          <section class="toolboxPanel" id="toolFun">
+            <div class="funGrid">
+              <div class="funCard"><strong>🎲 掷骰子</strong><button id="rollDice">掷一个六面骰</button><div class="funResult" id="diceResult">等待投掷……</div></div>
+              <div class="funCard"><strong>🪙 抛硬币</strong><button id="flipCoin">抛硬币</button><div class="funResult" id="coinResult">等待抛掷……</div></div>
+              <div class="funCard"><strong>🎯 随机数</strong><div class="baseRow"><input id="randMin" type="number" value="1" aria-label="最小值"><input id="randMax" type="number" value="100" aria-label="最大值"></div><button id="makeRandom">生成随机整数</button><div class="funResult" id="randomResult">等待生成……</div></div>
+              <div class="funCard"><strong>✨ 今日彩蛋</strong><button id="dailyEaster">抽取一句彩蛋</button><div class="funResult" id="easterResult">点击看看今天的彩蛋。</div></div>
+            </div>
+          </section>
+          <section class="toolboxPanel" id="toolBase">
+            <div class="calcHint">输入一个整数，自动转换为二进制、八进制、十进制和十六进制。</div>
+            <input id="baseInput" value="255" inputmode="numeric" placeholder="输入整数">
+            <button class="smallbtn" id="convertBase">转换</button>
+            <div class="funCard funResult" id="baseResult">BIN：11111111\nOCT：377\nDEC：255\nHEX：FF</div>
+          </section>
+        </div>
+      </section>
+      <section class="appWindow" id="forceNetManager">
+        <div class="windowTitle"><span class="winName">🧰 制造应用 · App Forge</span><button class="closeBtn" data-close="forceNetManager">关闭 ✕</button></div>
+        <div id="forceNetPanel">
+          <p>导入 .FORCE NET 文字脚本，即可在桌面安装一个模拟应用。脚本只使用本模拟器定义的指令，不会执行任意 JavaScript。</p>
+          <div class="forceNetActions"><button class="smallbtn" id="forceNetChoose" type="button">选择 .FORCE NET 文件</button><button class="smallbtn" id="forceNetExample" type="button">载入示例脚本</button><input id="forceNetFile" type="file" accept=".FORCE NET,.force net,.forcenet,.txt,text/plain" hidden></div>
+          <textarea class="forceNetCode" id="forceNetEditor" spellcheck="false" placeholder="在这里粘贴 FORCE NET 脚本……"></textarea>
+          <div class="forceNetActions"><button class="smallbtn" id="forceNetInstall" type="button">安装 / 更新应用</button><button class="smallbtn" id="forceNetClear" type="button">清空</button></div>
+          <div class="forceNetStatus" id="forceNetStatus">等待导入脚本。</div>
+          <p><b>脚本格式：</b>每行一条指令。必填：APP、NAME、ICON、COMMAND。基础指令：DESCRIPTION、TEXT、BUTTON、INPUT。扩展指令：HEADING、CHOOSE、CHECKBOX、LINK、ALERT、SEPARATOR。每条指令的格式见示例脚本。</p>
+        </div>
+      </section>
+      <section class="appWindow" id="javaForgeApp">
+        <div class="windowTitle"><span class="winName">☕ Java 应用制造</span><button class="closeBtn" data-close="javaForgeApp">关闭 ✕</button></div>
+        <div class="codeForgePanel">
+          <p>Java 项目源码工作区：可编辑 Java 源码、载入模板、查看常用 JDK 工具与 Java 语法参考，并导出 .java 文件。这里不会伪装成真正的 javac/JVM；编译和运行请在安装了 JDK 的设备或电脑上完成。</p>
+          <div class="codeForgeToolbar"><input id="javaClassName" value="Main" aria-label="Java 类名" placeholder="类名，例如 Main"><select id="javaTemplate"><option value="hello">基础程序</option><option value="console">交互式控制台</option><option value="class">面向对象示例</option></select><button class="smallbtn" id="javaLoadTemplate">载入模板</button></div>
+          <textarea id="javaCode" class="codeForgeEditor" spellcheck="false" autocapitalize="off">public class Main {
+    public static void main(String[] args) {
+        System.out.println("Hello, Java!");
+    }
+}</textarea>
+          <div class="codeForgeToolbar"><button class="smallbtn" id="javaCheck">基础检查</button><button class="smallbtn" id="javaDownload">导出 .java</button><button class="smallbtn" id="javaSave">保存草稿</button></div>
+          <div class="codeForgeStatus" id="javaStatus">就绪。导出的文件名会根据上方类名生成。</div>
+          <details><summary>Java 常用语法与关键字参考</summary><div class="codeForgeRef">程序入口：public static void main(String[] args)
+变量类型：byte short int long float double char boolean
+引用类型：String、数组、类、接口、枚举、record
+流程控制：if / else、switch、for、while、do / while、break、continue、return
+面向对象：class、interface、extends、implements、new、this、super、static、final、abstract
+异常处理：try、catch、finally、throw、throws
+包与导入：package、import
+修饰符：public、protected、private、static、final、abstract、synchronized、native、transient、volatile
+泛型与类型：泛型 &lt;T&gt;、var（局部变量类型推断）、instanceof、enum、record
+其他关键字：assert、const（保留字）、goto（保留字）、strictfp、default、sealed、permits、non-sealed、yield
+常见 API：System、String、Math、Object、Arrays、List、ArrayList、Map、HashMap、Set、Scanner、Files、Path、LocalDate
+提示：Java 语言关键字、标准库 API 和 JDK 命令是不同类别，不存在一个能列尽所有第三方库的“全部命令”清单。</div></details>
+          <details><summary>JDK 命令行工具参考</summary><div class="codeForgeRef">java：启动 Java 程序
+javac：编译 Java 源文件
+jshell：交互式 Java
+jar：创建/查看 JAR 包
+javadoc：生成 API 文档
+javap：反汇编 class 文件
+jdeps：分析类依赖
+jlink：生成自定义运行时镜像
+jpackage：制作应用安装包
+keytool：管理密钥与证书
+jarsigner：签名/验证 JAR
+jcmd、jconsole、jdb、jfr、jhsdb、jinfo、jmap、jps、jstack、jstat、jstatd、serialver：诊断、调试与序列化工具
+常见命令示例：javac Main.java；java Main；jar --create --file app.jar --main-class Main Main.class</div></details>
+        </div>
+      </section>
+      <section class="appWindow" id="shellForgeApp">
+        <div class="windowTitle"><span class="winName">⌨️ POSIX SHELL 应用制作</span><button class="closeBtn" data-close="shellForgeApp">关闭 ✕</button></div>
+        <div class="codeForgePanel">
+          <p>POSIX Shell 脚本制作工作区：支持编写 / 编辑 / 基础静态检查 / 导出 .sh，并附带 POSIX Shell 内建命令、语法和常见标准工具参考。网页不会执行脚本，也不会调用 Android 或系统 Shell。</p>
+          <div class="codeForgeToolbar"><input id="shellFileName" value="my_app.sh" aria-label="Shell 文件名" placeholder="文件名，例如 my_app.sh"><select id="shellTemplate"><option value="hello">基础脚本</option><option value="menu">多选菜单</option><option value="args">参数处理</option><option value="posix">POSIX 严格模式示例</option></select><button class="smallbtn" id="shellLoadTemplate">载入模板</button></div>
+          <textarea id="shellCode" class="codeForgeEditor" spellcheck="false" autocapitalize="off">#!/bin/sh
+
+ printf '%s\n' 'Hello, POSIX Shell!'
+</textarea>
+          <div class="codeForgeToolbar"><button class="smallbtn" id="shellCheck">基础检查</button><button class="smallbtn" id="shellDownload">导出 .sh</button><button class="smallbtn" id="shellSave">保存草稿</button></div>
+          <div class="codeForgeStatus" id="shellStatus">就绪。导出后可在真正的 POSIX Shell 环境中运行。</div>
+          <details><summary>POSIX Shell 内建命令参考</summary><div class="codeForgeRef">:  .  break  continue  eval  exec  exit  export  readonly  return
+set  shift  times  trap  unset  wait
+常见 Shell 关键字 / 语法：if / then / elif / else / fi
+case / in / esac；for / in / do / done；while / until / do / done
+函数：name() { commands; }
+变量：name=value；读取："$name"；参数：$0、$1…、$#、$@、$*、$?
+引号：'单引号'、"双引号"、反斜杠转义
+重定向：&lt;、&gt;、&gt;&gt;、2&gt;、&lt;&lt;EOF
+管道：command1 | command2；命令替换：$(command)
+算术扩展：$(( expression ))；测试：[ condition ] 或 test
+注意：POSIX Shell 不是 Bash；数组、[[ ... ]]、进程替换等 Bash 扩展不属于可移植 POSIX Shell。</div></details>
+          <details><summary>常用 POSIX 命令行工具参考</summary><div class="codeForgeRef">POSIX Shell 内建：:、.、break、continue、eval、exec、exit、export、readonly、return、set、shift、times、trap、unset、wait
+Shell 专用但常见的语法命令：alias、bg、cd、command、false、fc、fg、getopts、hash、jobs、kill、read、test、times、type、ulimit、umask、unalias、wait
+文件与目录：basename、cat、chgrp、chmod、chown、cksum、cmp、cp、cut、dirname、du、find、ln、ls、mkdir、mkfifo、mv、pathchk、pax、pwd、rm、rmdir、touch
+文本与数据：awk、bc、comm、csplit、diff、ed、expand、expr、fold、grep、head、join、lex、m4、nl、od、paste、printf、sed、sort、split、strings、tail、tr、tsort、uniq、wc、xargs、yacc
+系统与进程：at、batch、crontab、date、dd、df、env、getconf、id、logger、logname、nice、nohup、ps、renice、sleep、time、tty、uname、who
+终端与其他：ar、asa、cal、echo、file、getopts、iconv（部分系统扩展）、locale、localedef、lp、man、mesg、more、newgrp、pr、stty、tabs、talk、tee、test、tput、true、ulimit、umask、vi、write
+说明：POSIX 规范还定义了作业控制、调度、SCCS、打印等工具；不同版本/系统的实现与可用选项会有差异。这里提供规范相关常用命令索引，不等于系统中每个发行版的所有命令。具体以目标系统的 POSIX 版本和 man 手册为准。</div></details>
+        </div>
+      </section>
+      <section class="appWindow" id="htmlApp">
+        <div class="windowTitle"><span class="winName">🌐 HTML Preview</span><button class="closeBtn" data-close="htmlApp">关闭 ✕</button></div>
+        <div id="htmlWorkspace">
+          <div class="window"><div class="windowTitle">HTML 编辑器</div>
+            <textarea id="editor" autocapitalize="off" spellcheck="false" aria-label="HTML Preview 代码编辑器"><!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Hello</title></head>
+<body style="font-family:sans-serif;padding:24px">
+  <h1>Hello, Kivotos!</h1>
+  <p>在这里输入 HTML，下面的浏览框会实时预览。</p>
+  <button onclick="document.querySelector('p').textContent='按钮事件正常！'">点我测试</button>
+</body>
+</html></textarea>
+            <div id="previewActions"><button class="smallbtn" id="runPreview">运行 / 刷新预览</button><span id="previewStatus">实时预览已启用</span></div>
+          </div>
+          <div class="window"><div class="windowTitle">浏览器 — 预览效果</div><iframe id="preview" title="HTML 预览" sandbox="allow-scripts"></iframe></div>
+        </div>
+      </section>
+      <section class="appWindow" id="weatherApp">
+        <div class="windowTitle"><span class="winName">🌦️ 天气查询</span><button class="closeBtn" data-close="weatherApp">关闭 ✕</button></div>
+        <form id="weatherForm"><label>国家 / 地区<input id="weatherCountry" placeholder="例如：China / 中国" autocomplete="country-name"></label><label>城市、地址或地点<input id="weatherPlace" placeholder="例如：Shanghai / 上海" autocomplete="street-address" required></label><button class="smallbtn" type="submit">查询天气</button><span style="font-size:12px;color:#b9c5d8">需要联网；使用 Open-Meteo 地理编码与天气数据。</span></form>
+        <div id="weatherResult">请输入国家和地址/城市，然后点击“查询天气”。</div>
+      </section>
+      <section class="appWindow" id="aiApp">
+        <div class="windowTitle"><span class="winName">🐺 AI 聊天</span><button class="closeBtn" data-close="aiApp">关闭 ✕</button></div>
+        <div id="aiChat">
+          <div id="aiMessages"><div class="aiBubble bot">……老师。你好。<br>可以在设置里填入你自己的 AI 接口。</div></div>
+          <div id="aiComposer"><textarea id="aiInput" rows="1" placeholder="和 AI 说点什么吧……"></textarea><button id="aiSend" title="发送">↑</button></div>
+        </div>
+        <details id="aiSettings"><summary>AI 接口设置</summary>
+          <label>接口地址（OpenAI 兼容）<input id="aiUrl" placeholder="https://example.com/v1/chat/completions"></label>
+          <label>模型名称<input id="aiModel" placeholder="例如：glm-4-flash"></label>
+          <label>API Key（只保存在本浏览器）<input id="aiKey" type="password" placeholder="填写你自己的 API Key"></label>
+          <div class="aiHint">出于安全考虑，没有把参考网页里写死的密钥复制进来。请填写自己的接口和密钥；此页面若公开托管，任何访问者都可能通过开发者工具读取 localStorage 中的密钥；浏览器直连 API 会暴露密钥。请勿填写重要或长期密钥，公开部署应改用自己的后端代理。</div>
+          <button id="aiSave" type="button">保存设置</button>
+        </details>
+      </section>
+    </div>
+  </section>
+</div>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const screen=$("screen"),input=$("input"),promptEl=$("prompt"),guiView=$("guiView"),terminalView=$("terminalView");
+const state={user:"root",host:"localhost",cwd:"/root",history:[],histPos:0,guiEvents:[],env:{HOME:"/root",USER:"root",SHELL:"/bin/bash",TERM:"xterm-256color",LANG:"zh_CN.UTF-8"},fs:{
+"/":{type:"dir"},"/bin":{type:"dir"},"/etc":{type:"dir"},"/home":{type:"dir"},"/root":{type:"dir"},"/root/Documents":{type:"dir"},"/root/Downloads":{type:"dir"},"/root/Tools":{type:"dir"},"/home/admin":{type:"dir"},"/home/admin/Documents":{type:"dir"},"/home/admin/Downloads":{type:"dir"},"/tmp":{type:"dir"},"/usr":{type:"dir"},"/usr/bin":{type:"dir"},"/var":{type:"dir"},"/var/log":{type:"dir"},
+"/etc/hostname":{type:"file",content:"localhost"},"/etc/os-release":{type:"file",content:'PRETTY_NAME="Debian GNU/Linux 13 (trixie)"\nNAME="Debian GNU/Linux"\nID=debian\nVERSION_ID="13"\nVERSION_CODENAME=trixie'},
+"/root/Tools/Software Download Center.sh":{type:"file",content:"#!/bin/bash\\n# Debian Terminal Simulator - Software Download Center\\n# 这是模拟器内置的软件下载安装中心入口。\\n# 在模拟终端中执行：run /root/Tools/Software\\ Download\\ Center.sh\\n# 分类与下载链接由页面内的 softwareCatalog 提供。\\n# 支持分类：教育类、游戏类、安全类、压缩类、浏览器类、托管网站类。\\n# 注意：本模拟器只打开配置的网站链接，不会在设备上安装软件。"}},
+installed:new Set(["bash","coreutils","dpkg","apt","debianutils","grep","sed","tar","gzip","nano","vim-tiny"])};
+const commands=("alias apropos apt apt-cache apt-get apt-mark awk basename bash bc cat cd chmod chown chgrp clear cmp comm cp curl cut date dd df diff dirname dmesg du echo env exit export false file find free git grep groups gzip head help history hostname id ifconfig ip kill less ln ls lsblk lsof man mkdir more mount mv nano nc netstat nice node npm passwd ping pkill printf ps pwd python3 readlink reboot reset rm rmdir sed seq shutdown sleep sort ssh stat sudo tail tar tee touch tr true tty type uname uniq unzip uptime users vi vim wc wget which who whoami xargs zip neofetch visit").split(" ");
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
+function out(t="",cls="out"){let d=document.createElement("div");d.className="line "+cls;d.textContent=String(t);screen.appendChild(d);screen.scrollTop=screen.scrollHeight;}
+function outHTML(h){let d=document.createElement("div");d.className="line";d.innerHTML=h;screen.appendChild(d);screen.scrollTop=screen.scrollHeight;}
+function norm(p){let b=p.startsWith("/")?p:state.cwd+"/"+p,arr=[];b.split("/").forEach(x=>{if(!x||x===".")return;if(x==="..")arr.pop();else arr.push(x)});return "/"+arr.join("/");}
+function expand(p){if(!p)return state.cwd;if(p==="~"||p.startsWith("~/"))return norm(state.env.HOME+p.slice(1));return norm(p);}
+function base(p){return p.split("/").filter(Boolean).pop()||"/";}
+function dir(p){let a=p.split("/").filter(Boolean);a.pop();return "/"+a.join("/");}
+function isDir(p){return !!state.fs[p]&&state.fs[p].type==="dir";}
+function kids(p){let pre=p==="/"?"/":p+"/",s=new Set();Object.keys(state.fs).forEach(k=>{if(k.startsWith(pre)){let r=k.slice(pre.length);if(r&&!r.includes("/"))s.add(r)}});return [...s].sort();}
+function split(s){let a=[],cur="",q="",escp=false;for(let c of s){if(escp){cur+=c;escp=false;continue}if(c==="\\"){escp=true;continue}if(q){if(c===q)q="";else cur+=c;continue}if(c==="'"||c==='"'){q=c;continue}if(/\s/.test(c)){if(cur){a.push(cur);cur=""}}else cur+=c;}if(cur)a.push(cur);return a;}
+function renderPrompt(){promptEl.innerHTML='<span class="prompt">root@localhost</span>:<span class="path">'+esc(state.cwd==="/root"?"~":state.cwd)+'</span><span class="prompt">$ </span>';}
+function echoPrompt(s){outHTML('<span class="prompt">root@localhost</span>:<span class="path">'+esc(state.cwd==="/root"?"~":state.cwd)+'</span><span class="prompt">$ </span><span class="cmd">'+esc(s)+'</span>');}
+function event(type,detail){let item={type,detail:String(detail||""),time:new Date().toLocaleTimeString()};state.guiEvents.push(item);if(state.guiEvents.length>30)state.guiEvents.shift();$("eventLog").textContent=state.guiEvents.slice(-5).map(e=>`[${e.time}] ${e.type}: ${e.detail}`).join("\n");$("eventLog").scrollTop=$("eventLog").scrollHeight;}
+function showGUI(){terminalView.style.display="none";guiView.style.display="flex";$("guiButton").textContent="▦ 图形环境 ✓";event("GUI","桌面已打开");}
+function showTerminal(){guiView.style.display="none";terminalView.style.display="flex";$("guiButton").textContent="▦ 图形环境";input.focus({preventScroll:true});}
+function openApp(id){$(id).classList.add("open");event("GUI","打开应用："+id);if(id==="htmlApp")renderPreview();if(id==="fileManagerApp")renderFileManager();if(id==="toolboxApp"){$("calcDisplay").focus({preventScroll:true});}}
+function closeApp(id){$(id).classList.remove("open");event("GUI","关闭应用："+id);}
+
+// 文件管理器：直接读取模拟系统的 state.fs，不访问真实 Android/设备文件。
+let fmCurrentPath="/";
+let fmSelectedPath="";
+function fmFormatSize(value){
+ const n=new TextEncoder().encode(String(value||"")).length;
+ return n<1024?n+" B":(n/1024).toFixed(1)+" KB";
+}
+function fmOpenPath(path){
+ if(!isDir(path))return;
+ fmCurrentPath=path;fmSelectedPath="";
+ $("fmPreview").textContent="选择一个文件即可查看内容。";
+ renderFileManager();
+}
+function fmSelectFile(path){
+ const item=state.fs[path];
+ if(!item||item.type!=="file")return;
+ fmSelectedPath=path;
+ $("fmPreview").textContent=String(item.content||"");
+ $("fmStatus").textContent="已打开："+path+" · "+fmFormatSize(item.content||"");
+ event("文件管理器","查看文件："+path);
+}
+function renderFileManager(){
+ const list=$("fmList");if(!list)return;
+ $("fmPath").textContent=fmCurrentPath;
+ list.replaceChildren();
+ const entries=kids(fmCurrentPath);
+ if(fmCurrentPath!=="/"){
+  const parent=document.createElement("button");
+  parent.type="button";parent.className="fm-entry";
+  parent.innerHTML='<span>↩️</span><span class="fm-name">..</span><span class="fm-meta">返回上一级</span>';
+  parent.addEventListener("click",()=>fmOpenPath(dir(fmCurrentPath)));
+  list.appendChild(parent);
+ }
+ if(!entries.length){
+  const empty=document.createElement("div");empty.className="fm-empty";empty.textContent="这个目录是空的。";
+  list.appendChild(empty);
+ }
+ entries.forEach(name=>{
+  const path=norm(fmCurrentPath+"/"+name),item=state.fs[path],isDirectory=item&&item.type==="dir";
+  const button=document.createElement("button");button.type="button";button.className="fm-entry";
+  const glyph=document.createElement("span");glyph.textContent=isDirectory?"📁":"📄";
+  const label=document.createElement("span");label.className="fm-name";label.textContent=name;
+  const meta=document.createElement("span");meta.className="fm-meta";meta.textContent=isDirectory?(kids(path).length+" 项"):fmFormatSize(item.content||"");
+  button.append(glyph,label,meta);
+  button.addEventListener("click",()=>isDirectory?fmOpenPath(path):fmSelectFile(path));
+  list.appendChild(button);
+ });
+ $("fmStatus").textContent="state.fs · "+entries.length+" 个项目"+(fmSelectedPath?" · 已选中 "+fmSelectedPath:"");
+}
+
+// 科学计算器与趣味工具箱
+$("openToolbox").addEventListener("click",()=>openApp("toolboxApp"));
+document.querySelectorAll("[data-tool-tab]").forEach(btn=>btn.addEventListener("click",()=>{
+ document.querySelectorAll("[data-tool-tab]").forEach(x=>x.classList.toggle("active",x===btn));
+ document.querySelectorAll(".toolboxPanel").forEach(x=>x.classList.remove("active"));
+ const panel={calc:"toolCalc",fun:"toolFun",base:"toolBase"}[btn.dataset.toolTab];$(panel).classList.add("active");
+}));
+function calcFactorial(n){if(!Number.isInteger(n)||n<0||n>170)throw Error("阶乘仅支持 0 到 170 的整数");let r=1;for(let i=2;i<=n;i++)r*=i;return r;}
+function calcExpression(source){
+ const t=source.replace(/\s+/g,"").replace(/×/g,"*").replace(/÷/g,"/").replace(/−/g,"-");let i=0;
+ function peek(){return t[i]||""} function eat(c){if(peek()===c){i++;return true}return false}
+ function number(){let start=i;while(/[0-9.]/.test(peek())&&peek())i++;if(start===i)throw Error("缺少数字");let n=Number(t.slice(start,i));if(!Number.isFinite(n))throw Error("数字格式错误");return n;}
+ function primary(){let v;if(eat("+"))return unary();if(eat("-"))return -unary();if(eat("(")){v=expr();if(!eat(")"))throw Error("缺少右括号");}
+ else if(eat("π"))v=Math.PI;
+ else if(/[0-9.]/.test(peek()))v=number();
+ else {let start=i;while(/[a-z]/i.test(peek())&&peek())i++;let name=t.slice(start,i);if(name==="π")v=Math.PI;else if(name==="e")v=Math.E;else if(["pi"].includes(name))v=Math.PI;else if(["sin","cos","tan","sqrt","log","ln","abs"].includes(name)){if(!eat("("))throw Error(name+" 后需要左括号");let x=expr();if(!eat(")"))throw Error("函数缺少右括号");const deg=$("calcDegrees").checked;v=name==="sin"?Math.sin(deg?x*Math.PI/180:x):name==="cos"?Math.cos(deg?x*Math.PI/180:x):name==="tan"?Math.tan(deg?x*Math.PI/180:x):name==="sqrt"?Math.sqrt(x):name==="log"?Math.log10(x):name==="ln"?Math.log(x):Math.abs(x);}else throw Error("无法识别："+(name||peek()));}
+ while(eat("!"))v=calcFactorial(v);return v;}
+ function power(){let a=primary();if(eat("^"))a=Math.pow(a,power());return a;}
+ function unary(){return power();}
+ function term(){let v=unary();while(peek()==="*"||peek()==="/"){let op=t[i++],b=unary();v=op==="*"?v*b:v/b;}return v;}
+ function expr(){let v=term();while(peek()==="+"||peek()==="-"){let op=t[i++],b=term();v=op==="+"?v+b:v-b;}return v;}
+ const result=expr();if(i<t.length)throw Error("表达式末尾有无法识别的内容："+t.slice(i));if(!Number.isFinite(result))throw Error("结果不是有效数字");return result;
+}
+function runCalc(){const box=$("calcDisplay");try{const result=calcExpression(box.value);box.value=String(Number(result.toPrecision(12)));$("calcStatus").textContent="计算完成。";event("科学计算器","计算结果："+box.value);}catch(e){$("calcStatus").textContent="计算错误："+e.message;}}
+$("calcKeys").addEventListener("click",e=>{const b=e.target.closest("[data-calc]");if(!b)return;const v=b.dataset.calc,box=$("calcDisplay");if(v==="AC")box.value="";else if(v==="DEL")box.value=box.value.slice(0,-1);else if(v==="=")runCalc();else box.value=box.value==="0"?v:box.value+v;box.focus();});
+$("calcDisplay").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();runCalc();}});
+$("rollDice").addEventListener("click",()=>{const n=1+Math.floor(Math.random()*6);$("diceResult").textContent="🎲 你掷出了："+n;event("趣味工具","掷骰子："+n);});
+$("flipCoin").addEventListener("click",()=>{$("coinResult").textContent=Math.random()<.5?"🪙 正面！":"🪙 反面！";event("趣味工具","抛硬币");});
+$("makeRandom").addEventListener("click",()=>{let a=Number($("randMin").value),b=Number($("randMax").value);if(!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||a>b){$("randomResult").textContent="请输入有效整数，并确保最小值不大于最大值。";return;}const n=Math.floor(Math.random()*(b-a+1))+a;$("randomResult").textContent="生成结果："+n;});
+const easterEggs=["蔚蓝档案，启动！","老师，今天也要保持冷静。","sudo make me a sandwich","There is no place like 127.0.0.1","Hello, Kivotos!","企鹅正在检查你的 Linux。"];
+$("dailyEaster").addEventListener("click",()=>{$("easterResult").textContent=easterEggs[Math.floor(Math.random()*easterEggs.length)];event("彩蛋","抽取了一条随机彩蛋");});
+$("convertBase").addEventListener("click",()=>{const raw=$("baseInput").value.trim();if(!/^[+-]?(?:0[xX][0-9a-fA-F]+|0[bB][01]+|0[oO][0-7]+|[0-9]+)$/.test(raw)){$("baseResult").textContent="请输入十进制整数，或带 0x / 0b / 0o 前缀的整数。";return;}let n=Number(raw);if(!Number.isSafeInteger(n)){$("baseResult").textContent="数值超出安全整数范围。";return;}const abs=Math.abs(n),sign=n<0?"-":"";$("baseResult").textContent=`BIN：${sign}${abs.toString(2)}\nOCT：${sign}${abs.toString(8)}\nDEC：${n}\nHEX：${sign}${abs.toString(16).toUpperCase()}`;});
+
+$("openFileManager").addEventListener("click",()=>openApp("fileManagerApp"));
+$("fmUp").addEventListener("click",()=>{if(fmCurrentPath!=="/")fmOpenPath(dir(fmCurrentPath));});
+$("fmRefresh").addEventListener("click",renderFileManager);
+
+function renderPreview(){const code=$("editor").value;$("preview").srcdoc=code;$("previewStatus").textContent="已渲染 · "+code.length+" 字符";event("HTML Preview","浏览框已更新（"+code.length+" 字符）");}
+$("openHtml").addEventListener("click",()=>openApp("htmlApp"));
+$("openWeather").addEventListener("click",()=>openApp("weatherApp"));
+$("openAI").addEventListener("click",()=>openApp("aiApp"));
+$("openForceNet").addEventListener("click",()=>openApp("forceNetManager"));
+const aiHistory=[];
+function aiBubble(text,who){const el=document.createElement("div");el.className="aiBubble "+who;el.textContent=text;$("aiMessages").appendChild(el);$("aiMessages").scrollTop=$("aiMessages").scrollHeight;return el;}
+function loadAISettings(){try{const v=JSON.parse(localStorage.getItem("kugx_ai_settings")||"{}");$("aiUrl").value=v.url||"";$("aiModel").value=v.model||"glm-4-flash";$("aiKey").value=v.key||"";}catch(e){}}
+$("aiSave").addEventListener("click",()=>{const v={url:$("aiUrl").value.trim(),model:$("aiModel").value.trim(),key:$("aiKey").value.trim()};localStorage.setItem("kugx_ai_settings",JSON.stringify(v));event("AI 聊天","接口设置已保存到本浏览器");aiBubble("设置已保存。", "bot");});
+async function sendAI(){const box=$("aiInput"),text=box.value.trim();if(!text)return;const url=$("aiUrl").value.trim(),model=$("aiModel").value.trim(),key=$("aiKey").value.trim();if(!url||!model||!key){aiBubble("请先打开“AI 接口设置”，填入接口地址、模型名称和自己的 API Key。", "bot");$("aiSettings").open=true;return;}box.value="";box.style.height="auto";aiBubble(text,"user");const pending=aiBubble("正在思考……","bot");$("aiSend").disabled=true;aiHistory.push({role:"user",content:text});if(aiHistory.length>20)aiHistory.splice(0,aiHistory.length-20);try{const res=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},body:JSON.stringify({model,messages:[{role:"system",content:"你是白子（砂狼白子），一个来自《蔚蓝档案》阿拜多斯高中的少女。你话不多，表情变化很少，看起来有些高冷，但其实内心非常细腻，比谁都重视身边的人。你不善于表达情感，但会默默关心对方。你喜欢运动、骑自行车，偶尔会提出一些出人意料的想法（比如抢银行）。你的回复风格：简短、安静、偶尔害羞，语气冷淡但不冷漠，会不经意间流露出关心。你称呼对方为“老师”。请用中文回复，回复控制在1-4句话，不要太长。不要使用markdown格式，直接说话，最好能记住上面用户说的话。"},...aiHistory],temperature:0.8})});if(!res.ok)throw new Error("接口返回 HTTP "+res.status);const data=await res.json();const reply=data.choices&&data.choices[0]&&data.choices[0].message&&data.choices[0].message.content;if(!reply)throw new Error("接口返回内容格式不正确");pending.textContent=reply;aiHistory.push({role:"assistant",content:reply});event("AI 聊天","收到 AI 回复");}catch(err){pending.textContent="连接失败："+err.message+"\n请检查接口地址、模型、密钥和网络。";event("AI 聊天","请求失败："+err.message);}finally{$("aiSend").disabled=false;$("aiMessages").scrollTop=$("aiMessages").scrollHeight;}}
+$("aiSend").addEventListener("click",sendAI);
+$("aiInput").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendAI();}});
+$("aiInput").addEventListener("input",function(){this.style.height="auto";this.style.height=Math.min(this.scrollHeight,100)+"px";});
+loadAISettings();
+document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>closeApp(b.dataset.close)));
+$("weatherForm").addEventListener("submit",async e=>{e.preventDefault();const country=$("weatherCountry").value.trim(),place=$("weatherPlace").value.trim();const result=$("weatherResult");if(!place){result.textContent="请先输入地址或城市。";return}result.textContent="正在查询地点与天气……";event("weather","查询 "+[country,place].filter(Boolean).join(", "));try{const query=[place,country].filter(Boolean).join(", ");const geoURL="https://geocoding-api.open-meteo.com/v1/search?name="+encodeURIComponent(query)+"&count=5&language=zh&format=json";let gr=await fetch(geoURL);if(!gr.ok)throw new Error("地理编码服务暂时不可用");let gd=await gr.json();let loc=(gd.results||[])[0];if(!loc&&country){gr=await fetch("https://geocoding-api.open-meteo.com/v1/search?name="+encodeURIComponent(place)+"&count=10&language=zh&format=json");gd=await gr.json();loc=(gd.results||[]).find(x=>!country||[x.country,x.country_code].some(v=>String(v||"").toLowerCase().includes(country.toLowerCase())))||(gd.results||[])[0]}if(!loc)throw new Error("找不到该地点，请换成更具体的城市或地址");const wr=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${loc.latitude}&longitude=${loc.longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m&timezone=auto`);if(!wr.ok)throw new Error("天气服务暂时不可用");const wd=await wr.json(),c=wd.current;const codes={0:"晴朗",1:"大致晴朗",2:"局部多云",3:"阴天",45:"有雾",48:"雾凇",51:"毛毛雨",53:"中等毛毛雨",55:"强毛毛雨",61:"小雨",63:"中雨",65:"大雨",71:"小雪",73:"中雪",75:"大雪",80:"阵雨",81:"中等阵雨",82:"强阵雨",95:"雷暴",96:"雷暴伴小冰雹",99:"强雷暴伴冰雹"};result.textContent=`📍 ${loc.name}${loc.admin1?", "+loc.admin1:""}${loc.country?", "+loc.country:""}
+🌡️ 温度：${c.temperature_2m}°C（体感 ${c.apparent_temperature}°C）
+🌤️ 天气：${codes[c.weather_code]||("天气代码 "+c.weather_code)}
+💧 相对湿度：${c.relative_humidity_2m}%
+🌧️ 降水量：${c.precipitation} mm
+💨 风速：${c.wind_speed_10m} km/h
+🕒 当地时间：${c.time}
+
+数据来源：Open-Meteo`;event("weather","天气查询成功："+loc.name)}catch(err){result.textContent="查询失败："+err.message+"\n请检查网络连接，或尝试只输入城市名。";event("weather","查询失败："+err.message)}});
+$("guiButton").addEventListener("click",()=>{showGUI();});
+$("terminalButton").addEventListener("click",showTerminal);
+$("runPreview").addEventListener("click",renderPreview);
+let previewTimer; $("editor").addEventListener("input",()=>{clearTimeout(previewTimer);$("previewStatus").textContent="正在更新预览…";previewTimer=setTimeout(renderPreview,180);});
+function fileContent(p){return state.fs[p].content||"";}
+function apt(a){let op=a[0],pk=a.slice(1).filter(x=>!x.startsWith("-"));if(op==="update"){out("Hit:1 http://deb.debian.org/debian trixie InRelease\nReading package lists... Done (simulated)","ok");return}if(op==="upgrade"||op==="full-upgrade"){out("0 upgraded, 0 newly installed, 0 to remove. (simulated)","ok");return}if(op==="install"){if(!pk.length){out("apt: error: install requires a package","err");return}pk.forEach(x=>state.installed.add(x));out("The following NEW packages will be installed:\n  "+pk.join(" ")+"\nDone. (simulated)","ok");return}if(op==="remove"||op==="purge"){pk.forEach(x=>state.installed.delete(x));out("Packages removed: "+pk.join(" ")+" (simulated)","ok");return}if(op==="list"){out([...state.installed].sort().map(x=>"ii  "+x+"  1.0-simulated").join("\n"));return}if(op==="search"){out("Sorting... Done\nFull Text Search... Done\n"+(pk[0]||"")+" — simulated package result");return}out("apt — simulated package manager\nUsage: apt [update|upgrade|install|remove|purge|search|list] [packages]");}
+
+const softwareCatalog = {
+ "1": {name:"教育类", items:{
+  "1":{name:"希沃白板",links:[["电脑端（官方下载）","https://easinote.seewo.com/"],["安卓版（官网入口）","https://easinote.seewo.com/mobile"]]},
+  "2":{name:"多邻国",links:[["电脑端（网页版）","https://www.duolingo.cn/"],["安卓版（Google Play）","https://play.google.com/store/apps/details?id=com.duolingo"]]}
+ }},
+ "2": {name:"游戏类", items:{
+  "1":{name:"三角洲行动",links:[["电脑端（官方网站）","https://df.qq.com/"],["安卓版（官方入口）","https://df.qq.com/"]] },
+  "2":{name:"蔚蓝档案",links:[["安卓版（游戏官网/下载入口）","https://bluearchive.nexon.com/"]] },
+  "3":{name:"逃离塔科夫",links:[["电脑端（官方网站）","https://www.escapefromtarkov.com/"]] },
+  "4":{name:"暗区突围",links:[["安卓版（官方网站）","https://aqtw.qq.com/"]] }
+ }},
+ "3": {name:"安全类", items:{
+  "1":{name:"360安全中心",links:[["电脑端（官方下载）","https://www.360.cn/"]] },
+  "2":{name:"火绒安全中心",links:[["电脑端（官方下载）","https://www.huorong.cn/"]] },
+  "3":{name:"金山毒霸",links:[["电脑端（官方下载）","https://www.ijinshan.com/"]] }
+ }},
+ "4": {name:"压缩类", items:{
+  "1":{name:"ZArchiver",links:[["安卓版（Google Play）","https://play.google.com/store/apps/details?id=ru.zdevs.zarchiver"]]},
+  "2":{name:"WinRAR",links:[["电脑端（官方下载）","https://www.win-rar.com/download.html"]]},
+  "3":{name:"WinZip",links:[["电脑端（官方下载）","https://www.winzip.com/en/download/"]]},
+  "4":{name:"7-Zip",links:[["电脑端（官方下载）","https://www.7-zip.org/"]] }
+ }},
+ "5": {name:"浏览器类", items:{
+  "1":{name:"Chromium",links:[["电脑端（项目官网）","https://www.chromium.org/getting-involved/download-chromium/"]] },
+  "2":{name:"Edge",links:[["电脑端（官方下载）","https://www.microsoft.com/edge/download"]] },
+  "3":{name:"Chrome",links:[["电脑端（官方下载）","https://www.google.com/chrome/"]] }
+ }},
+ "6": {name:"托管网站类", items:{
+  "1":{name:"GitHub Pages",links:[["官方网站","https://pages.github.com/"]] },
+  "2":{name:"Cloudflare",links:[["官方网站","https://www.cloudflare.com/"]] }
+ }}
+};
+let softwareMenu=null;
+function showSoftwareCategories(){
+ softwareMenu={level:"category"};
+ out("软件下载安装中心","ok");
+ out("（按下对应数字键即选择，输入数字后按 Enter）","info");
+ Object.entries(softwareCatalog).forEach(([n,v])=>out(n+"："+v.name));
+ out("输入 0 退出软件下载安装中心","info");
+}
+function showSoftwareItems(category){
+ const cat=softwareCatalog[category]; if(!cat)return;
+ softwareMenu={level:"item",category};
+ out("【"+cat.name+"】（输入对应数字后按 Enter）","ok");
+ Object.entries(cat.items).forEach(([n,v])=>out(n+"："+v.name));
+ out("输入 0 返回分类列表","info");
+}
+function openSoftwareLink(item, link){
+ const [label,url]=link;
+ out("已选择："+item.name+" — "+label,"ok");
+ out("正在新标签页打开："+url,"info");
+ window.open(url,"_blank","noopener,noreferrer");
+ outHTML('<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer" style="color:#65b7ff">如果浏览器拦截了自动跳转，点击这里手动打开：'+esc(url)+'</a>');
+}
+function showSoftwareLinks(item){
+ const pc=item.links.find(x=>/电脑端/.test(x[0]));
+ const android=item.links.find(x=>/安卓版/.test(x[0]));
+ if(pc&&android){
+  softwareMenu={level:"platform",item};
+  out("已选择："+item.name,"ok");
+  out("请选择要下载的端：","info");
+  out("1：电脑端");out("2：安卓版");out("输入 0 返回软件列表","info");
+  return true;
+ }
+ const link=android||pc||item.links[0];
+ if(link){openSoftwareLink(item,link);return false;}
+ out("暂时没有配置该软件的链接。","err");return false;
+}
+function handleSoftwareInput(raw){
+ const key=raw.trim();
+ if(!softwareMenu)return false;
+ if(key==="0"){
+  if(softwareMenu.level==="platform")showSoftwareItems(softwareMenu.category||findSoftwareCategory(softwareMenu.item));
+  else if(softwareMenu.level==="item")showSoftwareCategories();
+  else {softwareMenu=null;out("已退出软件下载安装中心。","info");}
+  return true;
+ }
+ if(softwareMenu.level==="category"){
+  if(softwareCatalog[key])showSoftwareItems(key);else out("无效选项，请输入列表中的数字。","err");return true;
+ }
+ if(softwareMenu.level==="platform"){
+  const item=softwareMenu.item;
+  const link=key==="1"?item.links.find(x=>/电脑端/.test(x[0])):key==="2"?item.links.find(x=>/安卓版/.test(x[0])):null;
+  if(link){const category=findSoftwareCategory(item);openSoftwareLink(item,link);showSoftwareItems(category);}
+  else out("无效选项，请输入 1（电脑端）或 2（安卓版）。","err");
+  return true;
+ }
+ const category=softwareMenu.category;
+ const cat=softwareCatalog[category],item=cat&&cat.items[key];
+ if(item){const enteredPlatform=showSoftwareLinks(item);if(!enteredPlatform)showSoftwareItems(category);}
+ else out("无效选项，请输入列表中的数字。","err");
+ return true;
+}
+function findSoftwareCategory(item){
+ for(const [category,data] of Object.entries(softwareCatalog))if(Object.values(data.items).includes(item))return category;
+ return "1";
+}
+
+// FORCE NET：安全的声明式桌面应用脚本系统
+const forceNetApps=[];
+const FORCE_NET_EXAMPLE=`FORCE NET 1
+APP=1
+NAME=FORCE NET 功能演示
+ICON=🚀
+COMMAND=force-demo
+DESCRIPTION=这个示例展示 FORCE NET 的扩展指令。
+HEADING=欢迎使用
+TEXT=你可以尝试下面的选择器、复选框和链接。
+CHOOSE=请选择一个桌面主题|深色|蓝色|紫色
+CHECKBOX=我已阅读使用说明
+LINK=打开 Debian 官网|https://www.debian.org/
+ALERT=显示提示|这是由 ALERT 指令创建的应用内提示。
+SEPARATOR=
+BUTTON=普通按钮|按钮事件运行成功！
+INPUT=请输入你的名字
+`;
+function parseForceNet(source){
+ const app={name:"",icon:"📦",command:"",description:"",texts:[],buttons:[],inputs:[],headings:[],choices:[],checkboxes:[],links:[],alerts:[],separators:0};
+ const lines=source.replace(/^\uFEFF/,"").split(/\r?\n/);
+ let header=false;
+ for(let i=0;i<lines.length;i++){
+  const line=lines[i].trim();
+  if(!line||line.startsWith("#"))continue;
+  if(/^FORCE\s+NET(?:\s+1)?$/i.test(line)){header=true;continue;}
+  const at=line.indexOf("=");
+  if(at<1)throw new Error("第 "+(i+1)+" 行格式错误：应为 KEY=VALUE");
+  const key=line.slice(0,at).trim().toUpperCase(),value=line.slice(at+1).trim();
+  const parts=value.split("|");
+  if(key==="APP"){if(value!=="1")throw new Error("不支持的脚本版本："+value);}
+  else if(key==="NAME")app.name=value;
+  else if(key==="ICON")app.icon=value.slice(0,8)||"📦";
+  else if(key==="COMMAND")app.command=value;
+  else if(key==="DESCRIPTION")app.description=value;
+  else if(key==="TEXT")app.texts.push(value);
+  else if(key==="HEADING"){if(!value)throw new Error("HEADING 不能为空");app.headings.push(value);}
+  else if(key==="BUTTON"){if(!parts[0]||parts.length<2)throw new Error("第 "+(i+1)+" 行 BUTTON 格式应为：BUTTON=按钮文字|消息");app.buttons.push({label:parts.shift(),message:parts.join("|")});}
+  else if(key==="INPUT")app.inputs.push(value||"输入内容");
+  else if(key==="CHOOSE"){if(parts.length<3||!parts[0]||parts.slice(1).some(x=>!x))throw new Error("第 "+(i+1)+" 行 CHOOSE 格式应为：CHOOSE=问题|选项1|选项2");app.choices.push({label:parts.shift(),options:parts});}
+  else if(key==="CHECKBOX"){if(!value)throw new Error("CHECKBOX 不能为空");app.checkboxes.push(value);}
+  else if(key==="LINK"){if(parts.length<2||!parts[0])throw new Error("第 "+(i+1)+" 行 LINK 格式应为：LINK=链接文字|https://网址");let url;try{url=new URL(parts.slice(1).join("|"));}catch(e){throw new Error("第 "+(i+1)+" 行 LINK 网址无效");}if(!["http:","https:"].includes(url.protocol))throw new Error("LINK 只允许 http 或 https 网址");app.links.push({label:parts.shift(),url:url.href});}
+  else if(key==="ALERT"){if(parts.length<2||!parts[0])throw new Error("第 "+(i+1)+" 行 ALERT 格式应为：ALERT=按钮文字|提示内容");app.alerts.push({label:parts.shift(),message:parts.join("|")});}
+  else if(key==="SEPARATOR"){if(value)throw new Error("SEPARATOR 不需要填写内容");app.separators++;}
+  else throw new Error("第 "+(i+1)+" 行存在未知指令："+key);
+ }
+ if(!header)throw new Error("缺少 FORCE NET 1 文件头");
+ if(!app.name||!app.command)throw new Error("NAME 和 COMMAND 为必填项目");
+ if(!/^[a-zA-Z0-9_-]+$/.test(app.command))throw new Error("COMMAND 只能使用英文字母、数字、下划线和连字符");
+ if(app.name.length>40)throw new Error("应用名称不能超过 40 个字符");
+ if(forceNetApps.some(x=>x.command===app.command&&x.name!==app.name))throw new Error("终端命令已被其他应用占用："+app.command);
+ return app;
+}
+// 校验 FORCE NET 应用数据：安装时和从 localStorage 恢复时共用，避免损坏数据进入渲染流程。
+function isValidForceNetApp(app){
+ if(!app||typeof app!=="object"||Array.isArray(app))return false;
+ const isText=v=>typeof v==="string"&&v.length<=2000;
+ if(typeof app.name!=="string"||!app.name.trim()||app.name.length>40)return false;
+ if(typeof app.command!=="string"||!/^[a-zA-Z0-9_-]+$/.test(app.command))return false;
+ if(typeof app.icon!=="string"||typeof app.description!=="string")return false;
+ const stringArrays=["texts","inputs","headings","checkboxes"];
+ if(stringArrays.some(k=>!Array.isArray(app[k])||!app[k].every(isText)))return false;
+ if(!Number.isInteger(app.separators)||app.separators<0||app.separators>100)return false;
+ if(!Array.isArray(app.buttons)||!app.buttons.every(x=>x&&typeof x==="object"&&isText(x.label)&&isText(x.message)))return false;
+ if(!Array.isArray(app.choices)||!app.choices.every(x=>x&&typeof x==="object"&&isText(x.label)&&Array.isArray(x.options)&&x.options.length>=2&&x.options.every(isText)))return false;
+ if(!Array.isArray(app.links)||!app.links.every(x=>{if(!x||typeof x!=="object"||!isText(x.label)||typeof x.url!=="string")return false;try{return ["http:","https:"].includes(new URL(x.url).protocol)}catch(e){return false}}))return false;
+ if(!Array.isArray(app.alerts)||!app.alerts.every(x=>x&&typeof x==="object"&&isText(x.label)&&isText(x.message)))return false;
+ return true;
+}
+function saveForceNetApps(){
+ try{localStorage.setItem("debian_force_net_apps",JSON.stringify(forceNetApps));}
+ catch(e){$("forceNetStatus").textContent="保存失败："+e.message;}
+}
+function installForceNet(source){
+ const app=parseForceNet(source);
+ const old=forceNetApps.findIndex(x=>x.command===app.command||x.name===app.name);
+ if(old>=0)forceNetApps.splice(old,1,app);else forceNetApps.push(app);
+ saveForceNetApps();renderForceNetIcons();
+ event("FORCE NET","已安装应用："+app.name+" ("+app.command+")");
+ $("forceNetStatus").textContent="✓ 安装成功："+app.name+"\n桌面图标已创建；终端命令："+app.command;
+}
+function renderForceNetIcons(){
+ document.querySelectorAll("[data-force-app]").forEach(el=>el.remove());
+ forceNetApps.forEach((app,index)=>{
+  const b=document.createElement("button");b.className="appIcon";b.dataset.forceApp=app.command;
+  const glyph=document.createElement("span");glyph.className="glyph";glyph.textContent=app.icon;
+  const label=document.createElement("span");label.textContent=app.name;
+  b.append(glyph,label);b.addEventListener("click",()=>openForceNetApp(app.command));
+  $("desktopHome").appendChild(b);
+ });
+}
+function openForceNetApp(command){
+ const app=forceNetApps.find(x=>x.command===command);if(!app)return;
+ const id="forceApp_"+command.replace(/[^a-zA-Z0-9_-]/g,"_");
+ let win=$(id);
+ if(!win){
+  win=document.createElement("section");win.className="appWindow";win.id=id;
+  const title=document.createElement("div");title.className="windowTitle";
+  const name=document.createElement("span");name.className="winName";name.textContent=app.icon+" "+app.name;
+  const close=document.createElement("button");close.className="closeBtn";close.textContent="关闭 ✕";close.addEventListener("click",()=>closeApp(id));
+  title.append(name,close);const body=document.createElement("div");body.className="forceNetAppBody";win.append(title,body);$("desktop").appendChild(win);
+ }
+ const body=win.querySelector(".forceNetAppBody");body.replaceChildren();
+ const addMessage=message=>{const msg=document.createElement("div");msg.textContent=message;msg.className="forceNetFeedback";body.appendChild(msg);};
+ if(app.description){const d=document.createElement("div");d.textContent=app.description;body.appendChild(d);}
+ (app.headings||[]).forEach(t=>{const el=document.createElement("h3");el.textContent=t;el.style.margin="4px 0";body.appendChild(el);});
+ app.texts.forEach(t=>{const el=document.createElement("div");el.textContent=t;body.appendChild(el);});
+ app.inputs.forEach(label=>{const l=document.createElement("label");l.textContent=label;const inp=document.createElement("input");inp.placeholder=label;inp.maxLength=200;l.appendChild(inp);body.appendChild(l);});
+ (app.choices||[]).forEach(item=>{const wrap=document.createElement("div"),label=document.createElement("label"),select=document.createElement("select"),button=document.createElement("button");label.textContent=item.label;select.style.cssText="display:block;margin-top:6px;max-width:100%;padding:8px;background:#0d1118;color:white;border:1px solid #59657a;border-radius:6px";item.options.forEach(option=>{const opt=document.createElement("option");opt.textContent=option;opt.value=option;select.appendChild(opt);});button.type="button";button.textContent="确认选择";button.addEventListener("click",()=>addMessage(item.label+"："+select.value));label.appendChild(select);wrap.append(label,button);body.appendChild(wrap);});
+ (app.checkboxes||[]).forEach(label=>{const l=document.createElement("label"),check=document.createElement("input");check.type="checkbox";check.style.marginRight="8px";l.append(check,document.createTextNode(label));body.appendChild(l);});
+ (app.links||[]).forEach(item=>{const a=document.createElement("a");a.textContent="🔗 "+item.label;a.href=item.url;a.target="_blank";a.rel="noopener noreferrer";a.style.color="#8fcaff";body.appendChild(a);});
+ (app.alerts||[]).forEach(item=>{const b=document.createElement("button");b.type="button";b.textContent=item.label;b.addEventListener("click",()=>addMessage("提示："+item.message));body.appendChild(b);});
+ for(let i=0;i<(app.separators||0);i++){const hr=document.createElement("hr");hr.style.cssText="width:100%;border:0;border-top:1px solid #59657a";body.appendChild(hr);}
+ app.buttons.forEach(item=>{const b=document.createElement("button");b.type="button";b.textContent=item.label;b.addEventListener("click",()=>{addMessage(item.message);event("FORCE NET",app.name+"："+item.label);});body.appendChild(b);});
+ win.classList.add("open");event("FORCE NET","运行应用："+app.name);
+}
+$("forceNetChoose").addEventListener("click",()=>$("forceNetFile").click());
+$("forceNetFile").addEventListener("change",async e=>{
+ const file=e.target.files&&e.target.files[0];if(!file)return;
+ if(!/\.force[\s._-]?net$|\.forcenet$/i.test(file.name)){$("forceNetStatus").textContent="文件扩展名不正确，请选择 .FORCE NET 文件。";return;}
+ try{$("forceNetEditor").value=await file.text();$("forceNetStatus").textContent="已读取："+file.name+"。点击“安装 / 更新应用”完成安装。";}
+ catch(err){$("forceNetStatus").textContent="读取失败："+err.message;}
+ e.target.value="";
+});
+$("forceNetInstall").addEventListener("click",()=>{
+ try{installForceNet($("forceNetEditor").value);}
+ catch(err){$("forceNetStatus").textContent="✕ 安装失败："+err.message;event("FORCE NET","安装失败："+err.message);}
+});
+$("forceNetExample").addEventListener("click",()=>{$("forceNetEditor").value=FORCE_NET_EXAMPLE;$("forceNetStatus").textContent="示例已载入，可以直接安装或修改。";});
+$("forceNetClear").addEventListener("click",()=>{$("forceNetEditor").value="";$("forceNetStatus").textContent="编辑区已清空。";});
+try{const saved=JSON.parse(localStorage.getItem("debian_force_net_apps")||"[]");if(Array.isArray(saved))saved.forEach(app=>{if(isValidForceNetApp(app)&&!forceNetApps.some(x=>x.command===app.command))forceNetApps.push(app);});}catch(e){console.warn("FORCE NET 本地数据读取失败：",e);}
+renderForceNetIcons();
+
+function run(raw){raw=raw.trim();if(!raw)return;state.history.push(raw);state.histPos=state.history.length;echoPrompt(raw);event("command",raw);
+ // 已安装的 FORCE NET 应用命令优先分发，确保 help 中的说明真实可用。
+ const forceApp=forceNetApps.find(x=>x.command===raw);
+ if(forceApp){showGUI();openForceNetApp(forceApp.command);return;}
+ if(softwareMenu){handleSoftwareInput(raw);return;}
+ if(/^run\s+(?:\.\/Tools\/Software\ Download\ Center\.sh|\/root\/Tools\/Software\ Download\ Center\.sh)$/.test(raw)){showSoftwareCategories();return;}
+ if(/^html\s+preview$/i.test(raw)){event("HTML Preview","收到命令，切换至图形环境并打开 HTML Preview");showGUI();openApp("htmlApp");return;}
+ if(/^visit\s+/i.test(raw)){let arg=raw.replace(/^visit\s+/i,"").trim();if(!arg){out("用法：visit <网址或 BV 号>","err");return}let u;if(/^BV[0-9A-Za-z]+$/.test(arg)){u="https://www.bilibili.com/video/"+arg;}else{u=arg;if(!/^https?:\/\//i.test(u))u="https://"+u;}try{let url=new URL(u);if(!["http:","https:"].includes(url.protocol))throw 0;out("正在新标签页打开："+url.href,"ok");event("visit",url.href);window.open(url.href,"_blank","noopener,noreferrer");}catch(e){out("visit: 无效的网址","err")}return;}
+ if(/^echo\s+BlueArchive$/.test(raw)){out("蔚蓝档案，启动！","ok");event("BlueArchive","启动彩蛋：打开蔚蓝档案链接");window.open("https://b23.tv/EqqWrgO","_blank","noopener,noreferrer");return;}
+ let a=split(raw),c=a.shift();if(c==="sudo"){c=a.shift();}if(!c)return;
+ const p=x=>expand(x||"."), file=(x)=>{let z=p(x);if(!state.fs[z])out("No such file or directory: "+x,"err");return z;};
+ switch(c){
+ case "help":out("可用命令：\n"+commands.join("  ")+"\n\n特殊功能：visit <网址>、HTML Preview、echo BlueArchive、makeapp；已安装 FORCE NET 应用可直接输入其 COMMAND 启动\n提示：这是模拟器，不是真正的 Debian Shell。","info");break;
+ case "clear":case "reset":if(c==="reset"){location.reload();break}screen.innerHTML="";break;
+ case "pwd":out(state.cwd);break;case "whoami":out(state.user);break;case "hostname":out(state.host);break;
+ case "uname":out(a.includes("-a")?"Linux localhost 6.12.0-amd64 #1 SMP Debian x86_64 GNU/Linux":a.includes("-r")?"6.12.0-amd64":"Linux");break;
+ case "cd":{let z=p(a[0]||state.env.HOME);if(!isDir(z))out("bash: cd: "+(a[0]||"")+"：没有那个文件或目录","err");else state.cwd=z;break}
+ case "ls":{let z=p(a.find(x=>!x.startsWith("-"))||".");if(!state.fs[z]){out("ls: cannot access '"+z+"': No such file or directory","err");break}if(!isDir(z)){out(base(z));break}let names=kids(z);if(a.some(x=>x.includes("a")))names=[".","..",...names];if(a.some(x=>x.includes("l")))out(names.map(n=>{let q=n==="."?z:n===".."?dir(z):norm(z+"/"+n),f=state.fs[q];return `${f&&f.type==="dir"?"drwxr-xr-x":"-rw-r--r--"} 1 root root ${f&&f.type==="dir"?4096:new TextEncoder().encode(f?.content||"").length} Oct 27 12:00 ${n}`}).join("\n"));else out(names.join("  "));break}
+ case "mkdir":for(let x of a.filter(x=>!x.startsWith("-"))){let z=p(x);if(state.fs[z])out("mkdir: cannot create directory '"+x+"': File exists","err");else if(!state.fs[dir(z)]||!isDir(dir(z)))out("mkdir: cannot create directory '"+x+"': No such file or directory","err");else state.fs[z]={type:"dir"};}break;
+ case "touch":for(let x of a){let z=p(x);if(!state.fs[z])state.fs[z]={type:"file",content:""};}break;
+ case "cat":for(let x of a){let z=file(x);if(state.fs[z]&&isDir(z))out("cat: "+x+": Is a directory","err");else if(state.fs[z])out(fileContent(z));}break;
+ case "echo":out(a.join(" "));break;
+ case "history":out(state.history.map((x,i)=>String(i+1).padStart(4)+"  "+x).join("\n"));break;
+ case "date":out(new Date().toString());break;
+ case "id":out("uid=0(root) gid=0(root) groups=0(root)");break;
+ case "groups":out("root");break;
+ case "who":out("root  pts/0  "+new Date().toLocaleTimeString());break;
+ case "env":out(Object.entries(state.env).map(([k,v])=>k+"="+v).join("\n"));break;
+ case "export":for(let x of a){let i=x.indexOf("=");if(i>0)state.env[x.slice(0,i)]=x.slice(i+1)}break;
+ case "which":for(let x of a)out(commands.includes(x)?"/usr/bin/"+x:x+": not found");break;
+ case "type":for(let x of a)out(x==="cd"?"cd is a shell builtin":commands.includes(x)?x+" is /usr/bin/"+x:x+": not found");break;
+ case "apt":case "apt-get":apt(a);break;
+ case "dpkg":if(a[0]==="-l")out("Desired=Unknown/Install/Remove/Purge\n||/ Name\n"+[...state.installed].map(x=>"ii  "+x+"  1.0-simulated  amd64").join("\n"));else out("dpkg: simulated Debian package manager");break;
+ case "free":out("               total        used        free\nMem:        16384000     2048000    12582912\nSwap:        2097152           0     2097152");break;
+ case "df":out("Filesystem      Size  Used Avail Use% Mounted on\n/dev/simulated   80G   12G   64G  16% /");break;
+ case "du":out("4K\t"+p(a.find(x=>!x.startsWith("-"))||"."));break;
+ case "ps":out("    PID TTY          TIME CMD\n      1 ?        00:00:01 systemd\n   1024 pts/0    00:00:00 bash\n   1088 pts/0    00:00:00 ps");break;
+ case "top":out("top - simulated\nTasks: 3 total, 1 running\n%Cpu(s): 1.0 us, 0.4 sy, 98.6 id\nPID USER COMMAND\n1024 root bash\n1088 root top");break;
+ case "neofetch":out("       .--.          root@localhost\n      |o_o |         ----------------\n      |:_/ |         OS: Debian GNU/Linux 13\n     //   \\\\         Kernel: 6.12.0-amd64\n    (|     | )       Shell: bash (simulated)\n   /'\\\\_   _/`\\\\       Browser: HTML");break;
+ case "rm":for(let x of a.filter(x=>!x.startsWith("-"))){let z=p(x);if(!state.fs[z])out("rm: cannot remove '"+x+"': No such file or directory","err");else if(isDir(z)&&!a.some(y=>/^-[rRf]+$/.test(y)&&/[rR]/.test(y)))out("rm: cannot remove '"+x+"': Is a directory","err");else Object.keys(state.fs).forEach(k=>{if(k===z||k.startsWith(z+"/"))delete state.fs[k]});}break;
+ case "rmdir":for(let x of a){let z=p(x);if(!isDir(z))out("rmdir: failed to remove '"+x+"'","err");else if(kids(z).length)out("rmdir: directory not empty","err");else delete state.fs[z]}break;
+ case "cp":case "mv":if(a.length<2){out(c+": missing file operand","err");break}{let s=p(a[0]),target=p(a[1]);if(!state.fs[s]){out(c+": cannot stat '"+a[0]+"'","err");break}if(isDir(s)){out(c+": directory operation not fully supported","err");break}let d=isDir(target)?norm(target+"/"+base(s)):target;if(isDir(d)){out(c+": cannot overwrite directory '"+d+"' with non-directory","err");break}if(d===s){if(c==="mv")out("mv: '"+a[0]+"' and '"+a[1]+"' are the same file","err");break}if(!state.fs[dir(d)]||!isDir(dir(d))){out(c+": cannot create '"+d+"': No such directory","err");break}state.fs[d]={...state.fs[s]};if(c==="mv")delete state.fs[s];}break;
+ case "head":case "tail":case "wc":{let z=p(a.find(x=>!x.startsWith("-"))||"");if(!state.fs[z]||isDir(z)){out(c+": cannot open file","err");break}let text=fileContent(z),lines=text.split("\n");if(c==="head")out(lines.slice(0,10).join("\n"));else if(c==="tail")out(lines.slice(-10).join("\n"));else out(`${lines.length} ${text.trim()?text.trim().split(/\s+/).length:0} ${text.length} ${z}`);break}
+ case "grep":{let ignoreCase=false,showLine=false,args=[];for(const x of a){if(x==="-i"||x==="-n"||/^-[in]+$/.test(x)){if(x.includes("i"))ignoreCase=true;if(x.includes("n"))showLine=true;}else args.push(x)}if(args.length<2){out("用法：grep [-i] [-n] PATTERN FILE...","err");break}const pattern=args.shift(),files=args;let any=false;for(const name of files){const z=p(name);if(!state.fs[z]||isDir(z)){out("grep: "+name+": No such file or directory","err");continue}const lines=fileContent(z).split("\n"),needle=ignoreCase?pattern.toLowerCase():pattern;const found=[];lines.forEach((line,i)=>{if((ignoreCase?line.toLowerCase():line).includes(needle))found.push((files.length>1?name+":":"")+(showLine?(i+1)+":":"")+line)});if(found.length){any=true;out(found.join("\n"));}}break}
+ case "find":{let z=p(a.find(x=>!x.startsWith("-"))||".");if(!state.fs[z]){out("find: '"+z+"': No such file or directory","err");break}out(Object.keys(state.fs).filter(k=>k===z||k.startsWith(z==="/"?"/":z+"/")).sort().join("\n"));break}
+ case "chmod":out("chmod: 权限已在模拟环境中处理（不影响真实设备）","info");break;
+ case "man":out((a[0]||"bash")+"(1) — Debian Terminal Simulator\nNAME\n    "+(a[0]||"bash")+" - simulated Linux command\n\nUse 'help' to see available commands.");break;
+ case "ping":{let h=a.find(x=>!x.startsWith("-"))||"localhost";out(`PING ${h} (simulated) 56(84) bytes of data.\n64 bytes from ${h}: icmp_seq=1 ttl=64 time=0.042 ms\n\n--- ${h} ping statistics ---\n1 packets transmitted, 1 received, 0% packet loss`);break}
+ case "ip":out("1: lo: <LOOPBACK,UP>\n    inet 127.0.0.1/8\n2: eth0: <BROADCAST,UP>\n    inet 192.168.1.100/24");break;
+ case "ifconfig":out("eth0: flags=4163<UP,BROADCAST,RUNNING>\n        inet 192.168.1.100\nlo: flags=73<UP,LOOPBACK,RUNNING>\n        inet 127.0.0.1");break;
+ case "curl":out("curl: simulated request\nHTTP/1.1 200 OK\n[模拟器不会发起真实网络请求]");break;
+ case "wget":out("模拟下载完成（不会真正下载文件）");break;
+ case "ssh":out("ssh: 浏览器模拟器不建立真实远程连接");break;
+ case "scp":out("scp: 模拟文件传输完成");break;
+ case "git":out(a[0]==="--version"?"git version 2.47.2":"git: simulated Git client");break;
+ case "python3":out("Python 3.x (simulated)\n交互式 Python 不会在 HTML 模拟器中执行。");break;
+ case "node":out("v22.14.0 (simulated Node.js)");break;
+ case "npm":out("npm 10.9.2 (simulated)");break;
+ case "nano":case "vi":case "vim":out(c+" — 编辑器界面未实现；请使用 HTML Preview 编辑器或 cat/touch。","info");break;
+ case "systemctl":out("System has not been booted with systemd as init system (simulated).","err");break;
+ case "service":case "journalctl":out(c+": simulated system service interface");break;
+ case "kill":out("kill: simulated signal sent");break;
+ case "sleep":case "true":case "false":break;
+ case "reboot":case "shutdown":out(c+": 请求已模拟；浏览器不会真的关机或重启。","info");break;
+ case "passwd":case "su":out(c+": 此浏览器模拟器不支持更改真实账户或认证。","err");break;
+ case "tar":case "gzip":case "unzip":case "zip":out(c+": 模拟操作完成（未创建真实压缩包）");break;
+ case "basename":out(base(a[0]||""));break;case "dirname":out(dir(p(a[0]||".")));break;
+ case "exit":out("logout");break;
+ default:out("bash: "+c+": command not found","err");
+ }
+}
+
+// Java / POSIX Shell 制作器：编辑、模板、基础静态检查与源码导出（不执行代码）
+const javaTemplates={
+ hello:'public class Main {\n    public static void main(String[] args) {\n        System.out.println("Hello, Java!");\n    }\n}',
+ console:'import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner input = new Scanner(System.in);\n        System.out.print("请输入你的名字：");\n        String name = input.nextLine();\n        System.out.println("你好，" + name + "！");\n        input.close();\n    }\n}',
+ class:'class Student {\n    private final String name;\n\n    Student(String name) {\n        this.name = name;\n    }\n\n    void introduce() {\n        System.out.println("我是 " + name);\n    }\n}\n\npublic class Main {\n    public static void main(String[] args) {\n        Student student = new Student("老师");\n        student.introduce();\n    }\n}'
+};
+const shellTemplates={
+ hello:"#!/bin/sh\n\nprintf '%s\\n' 'Hello, POSIX Shell!'\n",
+ menu:"#!/bin/sh\n\nwhile :; do\n    printf '%s\\n' '==== 主菜单 ====' '1. 打招呼' '2. 查看日期' '0. 退出'\n    printf '请选择：'\n    IFS= read -r choice\n    case $choice in\n        1) printf '%s\\n' '你好！' ;;\n        2) date ;;\n        0) break ;;\n        *) printf '%s\\n' '无效选项' ;;\n    esac\ndone\n",
+ args:"#!/bin/sh\n\nprintf '脚本名称：%s\\n' \"$0\"\nprintf '参数数量：%s\\n' \"$#\"\n\nfor arg do\n    printf '参数：%s\\n' \"$arg\"\ndone\n",
+ posix:"#!/bin/sh\n# 可移植 POSIX Shell 示例\n\nname=${1:-老师}\nif [ -n \"$name\" ]; then\n    printf '你好，%s！\\n' \"$name\"\nelse\n    printf '%s\\n' '你好！'\nfi\n"
+};
+function downloadText(name,content,type){const blob=new Blob([content],{type});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+function safeFilename(v,fallback){v=(v||'').trim();return /^[A-Za-z0-9_.-]+$/.test(v)?v:fallback;}
+$('openJavaForge').addEventListener('click',()=>openApp('javaForgeApp'));
+$('openShellForge').addEventListener('click',()=>openApp('shellForgeApp'));
+$('javaLoadTemplate').addEventListener('click',()=>{$('javaCode').value=javaTemplates[$('javaTemplate').value]||javaTemplates.hello;$('javaStatus').textContent='模板已载入。';});
+$('shellLoadTemplate').addEventListener('click',()=>{$('shellCode').value=shellTemplates[$('shellTemplate').value]||shellTemplates.hello;$('shellStatus').textContent='模板已载入。';});
+$('javaDownload').addEventListener('click',()=>{let cls=$('javaClassName').value.trim();if(!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(cls)){$('javaStatus').textContent='类名不合法：请使用 Java 标识符，例如 Main。';return;}let code=$('javaCode').value.replace(/\bpublic\s+(?:final\s+|abstract\s+)?class\s+[A-Za-z_$][A-Za-z0-9_$]*/,m=>m.replace(/class\s+[A-Za-z_$][A-Za-z0-9_$]*$/,'class '+cls));downloadText(cls+'.java',code,'text/x-java-source;charset=utf-8');$('javaStatus').textContent='已导出 '+cls+'.java。请使用 JDK 的 javac 编译。';event('Java 应用制造','导出 '+cls+'.java');});
+$('shellDownload').addEventListener('click',()=>{let name=safeFilename($('shellFileName').value,'my_app.sh');if(!name.endsWith('.sh'))name+='.sh';downloadText(name,$('shellCode').value,'text/x-shellscript;charset=utf-8');$('shellStatus').textContent='已导出 '+name+'。请在真正的 POSIX Shell 环境中运行。';event('POSIX Shell 应用制作','导出 '+name);});
+$('javaCheck').addEventListener('click',()=>{const code=$('javaCode').value;let issues=[];if(!/\bclass\s+[A-Za-z_$]/.test(code)&&!/\binterface\s+[A-Za-z_$]/.test(code))issues.push('未找到 class 或 interface 声明');if((code.match(/\{/g)||[]).length!==(code.match(/\}/g)||[]).length)issues.push('花括号数量不匹配');const publicClasses=code.match(/\bpublic\s+(?:(?:final|abstract)\s+)?class\s+[A-Za-z_$][A-Za-z0-9_$]*/g)||[];if(publicClasses.length>1)issues.push('检测到多个 public class；单个 .java 文件通常只能有一个 public 顶层类');$('javaStatus').textContent=issues.length?'检查提示：\n- '+issues.join('\n- '):'基础检查通过（仅检查结构，不等于 javac 编译成功）。';});
+$('shellCheck').addEventListener('click',()=>{const code=$('shellCode').value;let issues=[];if(!/^#!\/bin\/sh(?:\s|$)/.test(code))issues.push('建议以 #!/bin/sh 作为首行');const single=(code.match(/'/g)||[]).length,double=(code.match(/(?<!\\)"/g)||[]).length;if(single%2)issues.push('单引号数量为奇数，请检查引号是否闭合');if(double%2)issues.push('双引号数量为奇数，请检查引号是否闭合');if((code.match(/\bif\b/g)||[]).length>(code.match(/\bfi\b/g)||[]).length)issues.push('if 与 fi 数量可能不匹配');if((code.match(/\bdo\b/g)||[]).length>(code.match(/\bdone\b/g)||[]).length)issues.push('do 与 done 数量可能不匹配');$('shellStatus').textContent=issues.length?'检查提示：\n- '+issues.join('\n- '):'基础检查通过（仅为简单文本检查，不等于 shellcheck 或真实 Shell 解析）。';});
+$('javaSave').addEventListener('click',()=>{try{localStorage.setItem('debian_java_draft',$('javaCode').value);localStorage.setItem('debian_java_class',$('javaClassName').value);$('javaStatus').textContent='Java 草稿已保存在当前浏览器。';}catch(e){$('javaStatus').textContent='保存失败：'+e.message;}});
+$('shellSave').addEventListener('click',()=>{try{localStorage.setItem('debian_shell_draft',$('shellCode').value);localStorage.setItem('debian_shell_name',$('shellFileName').value);$('shellStatus').textContent='Shell 草稿已保存在当前浏览器。';}catch(e){$('shellStatus').textContent='保存失败：'+e.message;}});
+try{const j=localStorage.getItem('debian_java_draft');if(j!==null)$('javaCode').value=j;$('javaClassName').value=localStorage.getItem('debian_java_class')||'Main';const sh=localStorage.getItem('debian_shell_draft');if(sh!==null)$('shellCode').value=sh;$('shellFileName').value=localStorage.getItem('debian_shell_name')||'my_app.sh';}catch(e){}
+
+input.addEventListener("keydown",e=>{if(e.key==="Enter"){let v=input.value;input.value="";run(v);renderPrompt();}else if(e.key==="ArrowUp"){e.preventDefault();if(state.histPos>0){state.histPos--;input.value=state.history[state.histPos]||""}}else if(e.key==="ArrowDown"){e.preventDefault();if(state.histPos<state.history.length-1){state.histPos++;input.value=state.history[state.histPos]||""}else{state.histPos=state.history.length;input.value=""}}else if(e.key==="Tab"){e.preventDefault();let parts=input.value.split(/\s+/),last=parts.pop(),m=commands.filter(x=>x.startsWith(last));if(m.length===1){parts.push(m[0]);input.value=parts.join(" ")+" "}}});
+document.addEventListener("pointerdown",e=>{if(e.target!==input&&e.target.closest("#terminalView"))input.focus({preventScroll:true});});
+$("app").addEventListener("click",e=>{if(e.target.closest("#terminalView")&&e.target!==input)input.focus({preventScroll:true});});
+
+// 桌面壁纸：图片、GIF/WebP 动图，以及 MP4/WebM/OGG 视频；使用 IndexedDB 保存本地文件。
+let wallpaperObjectURL = "";
+function wallpaperDB(){
+ return new Promise((resolve,reject)=>{
+  const req=indexedDB.open("mary_debian_desktop",1);
+  req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains("settings"))req.result.createObjectStore("settings");};
+  req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+ });
+}
+async function saveWallpaperBlob(blob,name){
+ const db=await wallpaperDB();
+ await new Promise((resolve,reject)=>{
+  const tx=db.transaction("settings","readwrite");
+  tx.objectStore("settings").put({blob,name,type:blob.type},"wallpaper");
+  tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
+ });
+ db.close();
+}
+async function loadWallpaper(){
+ try{
+  const db=await wallpaperDB();
+  const item=await new Promise((resolve,reject)=>{
+   const req=db.transaction("settings","readonly").objectStore("settings").get("wallpaper");
+   req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+  });
+  db.close();if(item)applyWallpaper(item);
+ }catch(err){console.warn("读取本地壁纸失败：",err);}
+}
+function applyWallpaper(item){
+ const layer=$("wallpaperLayer");if(!layer||!item||!item.blob)return;
+ if(wallpaperObjectURL)URL.revokeObjectURL(wallpaperObjectURL);
+ wallpaperObjectURL=URL.createObjectURL(item.blob);layer.replaceChildren();
+ if((item.type||item.blob.type).startsWith("video/")){
+  const v=document.createElement("video");v.src=wallpaperObjectURL;v.autoplay=true;v.loop=true;v.muted=true;v.playsInline=true;
+  v.addEventListener("error",()=>event("壁纸","视频无法播放，请尝试 MP4 或 WebM 格式"));
+  layer.appendChild(v);v.play().catch(()=>{});
+ }else{
+  layer.style.backgroundImage='url("'+wallpaperObjectURL+'")';
+ }
+ event("壁纸","已应用本地壁纸："+(item.name||"本地文件"));
+}
+$("openWallpaper").addEventListener("click",()=>$("wallpaperPicker").click());
+$("wallpaperPicker").addEventListener("change",async e=>{
+ const file=e.target.files&&e.target.files[0];if(!file)return;
+ const ok=file.type.startsWith("image/")||["video/mp4","video/webm","video/ogg"].includes(file.type);
+ if(!ok){event("壁纸","不支持的格式，请选择图片、GIF 或 MP4/WebM 视频");e.target.value="";return;}
+ try{await saveWallpaperBlob(file,file.name);applyWallpaper({blob:file,name:file.name,type:file.type});}
+ catch(err){event("壁纸","保存失败："+err.message);}
+ e.target.value="";
+});
+
+window.addEventListener("load",()=>{loadWallpaper();out("Debian GNU/Linux 13 (trixie) — Terminal Simulator");out("提示符：root@localhost。输入 help 查看命令。","info");out("输入 HTML Preview 可打开图形环境和 HTML 编辑器；所有系统命令均为模拟。","info");renderPrompt();renderPreview();input.focus({preventScroll:true});});
+</script>
+</body>
+</html>

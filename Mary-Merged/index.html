@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111827">
+<title>Mary · Linux Lab</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#111;color:#fff;font-family:system-ui,"Microsoft YaHei",sans-serif}
+#shell{height:100dvh;display:flex;flex-direction:column}#nav{min-height:48px;display:flex;align-items:center;gap:8px;padding:7px 10px;background:#1d2430;border-bottom:1px solid #394354;flex:none}
+#brand{font-size:13px;font-weight:700;flex:1;min-width:0}button{border:1px solid #64748b;background:#303d50;color:#fff;border-radius:8px;padding:8px 12px;font:inherit;font-size:13px;cursor:pointer}
+button.active{background:#2563a6;border-color:#7db8f0}#framebox{position:relative;flex:1;min-height:0}iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#111;display:none}iframe.active{display:block}
+@media(max-width:520px){#nav{flex-wrap:wrap}#brand{flex-basis:100%}button{flex:1}}
+</style></head><body><div id="shell"><header id="nav"><div id="brand">Mary · 双环境工作台</div>
+<button id="show-sim" type="button">⌨ 返回模拟器</button><button id="show-core" class="active" type="button">▣ Core Linux Lab</button></header>
+<main id="framebox"><iframe id="sim-frame" src="simulator/index.html" title="Debian Terminal Simulator"></iframe>
+<iframe id="core-frame" class="active" src="core-linux-lab/index.html" title="Core Linux Lab"></iframe></main></div>
+<script>
+const sim=document.getElementById("sim-frame"),core=document.getElementById("core-frame");
+const simBtn=document.getElementById("show-sim"),coreBtn=document.getElementById("show-core");
+function show(which){const isSim=which==="sim";sim.classList.toggle("active",isSim);core.classList.toggle("active",!isSim);simBtn.classList.toggle("active",isSim);coreBtn.classList.toggle("active",!isSim);}
+simBtn.addEventListener("click",()=>show("sim"));coreBtn.addEventListener("click",()=>show("core"));
+window.addEventListener("message",e=>{if(e.data&&e.data.type==="MARY_SHOW_SIMULATOR")show("sim");});
+</script></body></html>
